@@ -66,7 +66,8 @@ try {
         New-Item -ItemType Directory -Force (Split-Path -Parent $destination) | Out-Null
         Copy-Item -LiteralPath $file.FullName -Destination $destination -Force
     }
-    Compress-Archive -Path "$target/*" -DestinationPath $archive -Force
+    tar.exe -a -cf $archive -C $target LogAnalyzer.exe README.md LICENSE docs notices
+    if ($LASTEXITCODE) { throw 'Falha ao criar o ZIP.' }
     $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
     [IO.File]::WriteAllText([IO.Path]::GetFullPath("$archive.sha256"), "$hash  $(Split-Path -Leaf $archive)$([Environment]::NewLine)")
 } finally { Pop-Location }

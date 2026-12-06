@@ -20,13 +20,21 @@ type Stats struct {
 	Levels                                               map[string]int64
 	HTTP                                                 map[int]int64
 	Minutes                                              map[time.Time]int64
+	LevelExamples                                        map[string]string
+	HTTPExamples                                         map[int]string
+	MinuteExamples                                       map[time.Time]string
 	Messages, Errors, Network                            map[string]Pattern
 	UntrackedMessages, UntrackedErrors, UntrackedMinutes int64
 	Elapsed                                              time.Duration
 }
 
 func New(files int) *Stats {
-	s := &Stats{Files: files, Levels: map[string]int64{}, HTTP: map[int]int64{}, Minutes: map[time.Time]int64{}, Messages: map[string]Pattern{}, Errors: map[string]Pattern{}, Network: map[string]Pattern{}}
+	s := &Stats{
+		Files:  files,
+		Levels: make(map[string]int64), HTTP: make(map[int]int64), Minutes: make(map[time.Time]int64),
+		LevelExamples: make(map[string]string), HTTPExamples: make(map[int]string), MinuteExamples: make(map[time.Time]string),
+		Messages: make(map[string]Pattern), Errors: make(map[string]Pattern), Network: make(map[string]Pattern),
+	}
 	for _, level := range parser.Levels {
 		s.Levels[level] = 0
 	}
@@ -65,18 +73,27 @@ func short(s string) string {
 func (s *Stats) Add(r parser.Record) {
 	s.Records++
 	s.Levels[r.Level]++
+	if s.Levels[r.Level] == 1 {
+		s.LevelExamples[r.Level] = short(r.Message)
+	}
 	if r.Problem != "" {
 		s.Invalid++
 	}
 	if r.HTTPStatus != 0 {
 		s.HTTP[r.HTTPStatus]++
+		if s.HTTP[r.HTTPStatus] == 1 {
+			s.HTTPExamples[r.HTTPStatus] = short(r.Message)
+		}
 	}
 	if r.Time.IsZero() {
 		s.WithoutTime++
 	} else {
 		minute := r.Time.Truncate(time.Minute)
-		if _, ok := s.Minutes[minute]; ok || len(s.Minutes) < MaxGroups {
-			s.Minutes[minute]++
+		if count, ok := s.Minutes[minute]; ok {
+			s.Minutes[minute] = count + 1
+		} else if len(s.Minutes) < MaxGroups {
+			s.Minutes[minute] = 1
+			s.MinuteExamples[minute] = short(r.Message)
 		} else {
 			s.UntrackedMinutes++
 		}

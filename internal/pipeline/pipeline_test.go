@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MateusBueno2034/LogAnalyzer/internal/analyzer"
 	"github.com/MateusBueno2034/LogAnalyzer/internal/export"
@@ -45,6 +46,9 @@ func TestImportSearchExport(t *testing.T) {
 		if s.Network["Timeout"].Count != 2 || len(analyzer.Ranked(s.Errors, 2)) != 1 || len(s.Minutes) != 2 {
 			t.Fatal(s)
 		}
+		if s.LevelExamples["ERROR"] != "timeout" || len(s.MinuteExamples) != 2 {
+			t.Fatal("exemplos não associados aos grupos")
+		}
 		f := search.Filter{Text: "time.*out", Regex: true, Level: "ERROR", Source: file, Reverse: true}
 		var lines []int64
 		if err := search.Walk(t.Context(), result.Store, f, 0, func(_ int64, r parser.Record) (bool, error) { lines = append(lines, r.Line); return true, nil }); err != nil || !reflect.DeepEqual(lines, []int64{2, 1}) {
@@ -65,6 +69,14 @@ func TestImportSearchExport(t *testing.T) {
 		if err := export.Summary(&out, s, "JSON", true); err != nil || !json.Valid(out.Bytes()) {
 			t.Fatal(out.String(), err)
 		}
+		start, _ := time.Parse(time.RFC3339, "2026-12-06T12:00:30Z")
+		count := 0
+		if err := search.Walk(t.Context(), result.Store, search.Filter{From: start}, 0, func(_ int64, _ parser.Record) (bool, error) {
+			count++
+			return true, nil
+		}); err != nil || count != 1 {
+			t.Fatal(count, err)
+		}
 	}
 }
 
@@ -73,15 +85,33 @@ func TestCancelAndCleanup(t *testing.T) {
 	if err := os.WriteFile(path, []byte(strings.Repeat("timeout\n", 10000)), 0600); err != nil {
 		t.Fatal(err)
 	}
-	before, _ := filepath.Glob(filepath.Join(os.TempDir(), "loganalyzer-*"))
+	workspace := t.TempDir()
+	t.Setenv("TMP", workspace)
+	t.Setenv("TEMP", workspace)
+	t.Setenv("TMPDIR", workspace)
+	if os.TempDir() != workspace {
+		t.Fatalf("diretório temporário selecionado: %s", os.TempDir())
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	result, err := Run(ctx, []string{path}, parser.Auto, 8, func(p Progress) { cancel() })
+	var records int64
+	result, err := Run(ctx, []string{path}, parser.Auto, 8, func(p Progress) {
+		records = p.Records
+		if records > 0 {
+			cancel()
+		}
+	})
 	if result != nil || !errors.Is(err, context.Canceled) {
 		t.Fatal(result, err)
 	}
-	after, _ := filepath.Glob(filepath.Join(os.TempDir(), "loganalyzer-*"))
-	if !reflect.DeepEqual(before, after) {
+	if records < 1 || records >= 10000 {
+		t.Fatalf("cancelamento após %d registros", records)
+	}
+	entries, err := os.ReadDir(workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
 		t.Fatal("armazenamento temporário não removido")
 	}
 }

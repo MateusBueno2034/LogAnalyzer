@@ -12,6 +12,7 @@ func TestFormats(t *testing.T) {
 	}{
 		{"2026-12-06 10:20:23 [warning] repeat", Text, "WARN", 0, false},
 		{"2026-12-06T12:00:00Z FATAL panic", Text, "FATAL", 0, false},
+		{"2026-12-06T12:00:00-0300 INFO offset", Text, "INFO", 0, false},
 		{"2026-12-06T12:00:00Z CUSTOM sample", Text, "Desconhecido", 0, false},
 		{"2026-99-06T12:00:00Z DEBUG sample", Text, "DEBUG", 0, true},
 		{"{\"level\":\"trace\"}", JSON, "TRACE", 0, false},

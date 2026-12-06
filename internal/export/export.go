@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/MateusBueno2034/LogAnalyzer/internal/analyzer"
 	"github.com/MateusBueno2034/LogAnalyzer/internal/parser"
@@ -22,7 +23,8 @@ var sensitive = regexp.MustCompile(`(?i)(?:bearer\s+[a-z0-9._~+/-]+=*|(?:passwor
 
 func protect(s string) string {
 	trimmed := strings.TrimLeftFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) || r == '\uFEFF' })
-	if strings.HasPrefix(s, "\t") || strings.HasPrefix(s, "\r") || strings.HasPrefix(s, "\n") || trimmed != "" && strings.ContainsRune("=+-@＝＋－＠", []rune(trimmed)[0]) {
+	first, _ := utf8.DecodeRuneInString(trimmed)
+	if strings.HasPrefix(s, "\t") || strings.HasPrefix(s, "\r") || strings.HasPrefix(s, "\n") || strings.ContainsRune("=+-@＝＋－＠", first) {
 		return "'" + s
 	}
 	return s

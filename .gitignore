@@ -1,0 +1,10 @@
+/dist/
+/bench-data/
+*.exe
+*.zip
+*.syso
+*.log
+*.jsonl
+*.prof
+.env
+.vscode/

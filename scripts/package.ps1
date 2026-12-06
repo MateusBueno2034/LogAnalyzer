@@ -15,7 +15,31 @@ try {
     if (Test-Path $resourceSource) { throw "Recurso já existe: $resourceSource" }
     New-Item -ItemType Directory -Force "$target/notices" | Out-Null
     try {
-        Set-Content -LiteralPath $resourceSource -Encoding Ascii -Value '1 ICON "assets/icon.ico"'
+        Set-Content -LiteralPath $resourceSource -Encoding Ascii -Value @"
+1 ICON "assets/icon.ico"
+1 VERSIONINFO
+ FILEVERSION 0,1,0,0
+ PRODUCTVERSION 0,1,0,0
+ FILEOS 0x40004
+ FILETYPE 0x1
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "041604B0"
+  BEGIN
+   VALUE "FileDescription", "LogAnalyzer"
+   VALUE "FileVersion", "$version"
+   VALUE "OriginalFilename", "LogAnalyzer.exe"
+   VALUE "ProductName", "LogAnalyzer"
+   VALUE "ProductVersion", "$version"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x0416, 1200
+ END
+END
+"@
         windres --input-format=rc --output-format=coff --codepage=65001 -I . -i $resourceSource -o $resource
         if ($LASTEXITCODE) { throw 'Falha ao incorporar o ícone.' }
         Remove-Item -LiteralPath $resourceSource

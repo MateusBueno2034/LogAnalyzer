@@ -53,7 +53,15 @@ func severity(s string) string {
 }
 
 func stamp(s string) time.Time {
-	for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05Z07:00", "2006-01-02 15:04:05", "2006-01-02T15:04:05", "02/Jan/2006:15:04:05 -0700"} {
+	for _, layout := range []string{
+		time.RFC3339Nano,
+		"2006-01-02 15:04:05Z07:00",
+		"2006-01-02 15:04:05",
+		"2006-01-02T15:04:05",
+		"02/Jan/2006:15:04:05 -0700",
+		"2006-01-02 15:04:05Z0700",
+		"2006-01-02T15:04:05Z0700",
+	} {
 		if t, e := time.Parse(layout, s); e == nil {
 			return t.UTC()
 		}

@@ -25,7 +25,7 @@ try {
         if (Test-Path $resource) { Remove-Item -LiteralPath $resource }
         if (Test-Path $resourceSource) { Remove-Item -LiteralPath $resourceSource }
     }
-    Copy-Item -LiteralPath LICENSE,README.md -Destination $target
+    Copy-Item -LiteralPath LICENSE,README.md -Destination $target -Force
     $deps = go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}}|{{.Version}}|{{.Dir}}{{end}}{{end}}' ./cmd/loganalyzer
     if ($LASTEXITCODE) { throw 'Falha ao identificar dependências.' }
     foreach ($dep in ($deps | Where-Object { $_ } | Sort-Object -Unique)) {
@@ -33,12 +33,12 @@ try {
         $out = Join-Path "$target/notices" ($name -replace '/', '_')
         foreach ($notice in Get-ChildItem -LiteralPath $src -File | Where-Object { $_.Name -match '^(licen[cs]e|copying|notice|copyright|ofl|unlicense)' }) {
             New-Item -ItemType Directory -Force $out | Out-Null
-            Copy-Item -LiteralPath $notice.FullName -Destination $out
+            Copy-Item -LiteralPath $notice.FullName -Destination $out -Force
         }
     }
     $goRoot = go env GOROOT
-    Copy-Item -LiteralPath (Join-Path $goRoot 'LICENSE') -Destination "$target/notices/Go-LICENSE"
-    Copy-Item -LiteralPath (Join-Path $goRoot 'PATENTS') -Destination "$target/notices/Go-PATENTS"
+    Copy-Item -LiteralPath (Join-Path $goRoot 'LICENSE') -Destination "$target/notices/Go-LICENSE" -Force
+    Copy-Item -LiteralPath (Join-Path $goRoot 'PATENTS') -Destination "$target/notices/Go-PATENTS" -Force
     $compiler = go env CC
     $command = Get-Command $compiler
     $licenseRoot = Join-Path (Split-Path -Parent (Split-Path -Parent $command.Source)) 'share/licenses'
@@ -55,14 +55,14 @@ try {
         $relative = $file.FullName.Substring($fyne.Length + 1)
         $destination = Join-Path "$target/notices/fyne.io_fyne_v2" $relative
         New-Item -ItemType Directory -Force (Split-Path -Parent $destination) | Out-Null
-        Copy-Item -LiteralPath $file.FullName -Destination $destination
+        Copy-Item -LiteralPath $file.FullName -Destination $destination -Force
     }
     $glfw = go list -m -f '{{.Dir}}' github.com/go-gl/glfw/v3.4/glfw
     foreach ($file in Get-ChildItem -LiteralPath (Join-Path $glfw 'glfw') -Recurse -File | Where-Object { $_.Name -match '^(licen[cs]e|copying|notice|copyright)' }) {
         $relative = $file.FullName.Substring($glfw.Length + 1)
         $destination = Join-Path "$target/notices/github.com_go-gl_glfw_v3.4_glfw" $relative
         New-Item -ItemType Directory -Force (Split-Path -Parent $destination) | Out-Null
-        Copy-Item -LiteralPath $file.FullName -Destination $destination
+        Copy-Item -LiteralPath $file.FullName -Destination $destination -Force
     }
     Compress-Archive -Path "$target/*" -DestinationPath $archive -Force
     $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()

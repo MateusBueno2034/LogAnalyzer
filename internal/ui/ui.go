@@ -528,7 +528,7 @@ func (s *session) render() {
 			fmt.Fprintf(&series, "%s UTC  %s %d\n", m.Format("02/01/2006 15:04"), strings.Repeat("▰", int(24*count/max(peak, 1))), count)
 		}
 		if count >= 2 && float64(count) >= 2*float64(st.Records-st.WithoutTime-st.UntrackedMinutes)/float64(len(minutes)) {
-			fmt.Fprintf(&spikes, "%s UTC · %d · exemplo de intervalo acima da média\n", m.Format("02/01/2006 15:04"), count)
+			fmt.Fprintf(&spikes, "%s UTC · %d · Exemplo %s\n", m.Format("02/01/2006 15:04"), count, preview(st.MinuteExamples[m], 105))
 		}
 	}
 	if len(minutes) > 120 {
@@ -537,10 +537,15 @@ func (s *session) render() {
 	dashboard = append(dashboard, heading("Eventos por minuto"), widget.NewLabel(orEmpty(series.String())), heading("Mensagens recorrentes"), widget.NewLabel(patternText(analyzer.Ranked(st.Messages, 2), 20)))
 	s.dashboard.Objects = dashboard
 	s.dashboard.Refresh()
-	var http strings.Builder
+	var http, levels strings.Builder
 	for code := 100; code <= 599; code++ {
 		if n := st.HTTP[code]; n > 0 {
-			fmt.Fprintf(&http, "HTTP %d · %d\n", code, n)
+			fmt.Fprintf(&http, "HTTP %d · %d · Exemplo %s\n", code, n, preview(st.HTTPExamples[code], 105))
+		}
+	}
+	for _, level := range parser.Levels {
+		if n := st.Levels[level]; n > 0 {
+			fmt.Fprintf(&levels, "%s · %d · Exemplo %s\n", level, n, preview(st.LevelExamples[level], 105))
 		}
 	}
 	limits := fmt.Sprintf("Fora do limite de agregação · %d mensagens, %d erros, %d eventos com minuto válido.", st.UntrackedMessages, st.UntrackedErrors, st.UntrackedMinutes)
@@ -549,7 +554,8 @@ func (s *session) render() {
 		heading("Erros recorrentes"), widget.NewLabel(patternText(analyzer.Ranked(st.Errors, 2), 100)),
 		heading("Timeout e conexão"), widget.NewLabel(patternText(analyzer.Ranked(st.Network, 1), 100)),
 		heading("Picos por minuto"), widget.NewLabel(orEmpty(spikes.String())),
-		heading("Status HTTP"), widget.NewLabel(orEmpty(http.String()))}
+		heading("Status HTTP"), widget.NewLabel(orEmpty(http.String())),
+		heading("Severidades observadas"), widget.NewLabel(orEmpty(levels.String()))}
 	s.patterns.Refresh()
 }
 

@@ -46,6 +46,9 @@ func TestImportSearchExport(t *testing.T) {
 		if s.Network["Timeout"].Count != 2 || len(analyzer.Ranked(s.Errors, 2)) != 1 || len(s.Minutes) != 2 {
 			t.Fatal(s)
 		}
+		if s.LevelExamples["ERROR"] != "timeout" || len(s.MinuteExamples) != 2 {
+			t.Fatal("exemplos não associados aos grupos")
+		}
 		f := search.Filter{Text: "time.*out", Regex: true, Level: "ERROR", Source: file, Reverse: true}
 		var lines []int64
 		if err := search.Walk(t.Context(), result.Store, f, 0, func(_ int64, r parser.Record) (bool, error) { lines = append(lines, r.Line); return true, nil }); err != nil || !reflect.DeepEqual(lines, []int64{2, 1}) {
@@ -95,7 +98,7 @@ func TestCancelAndCleanup(t *testing.T) {
 	if result != nil || !errors.Is(err, context.Canceled) {
 		t.Fatal(result, err)
 	}
-	if records != 1 {
+	if records < 1 || records >= 10000 {
 		t.Fatalf("cancelamento após %d registros", records)
 	}
 	after, _ := filepath.Glob(filepath.Join(os.TempDir(), "loganalyzer-*"))

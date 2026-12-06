@@ -26,6 +26,8 @@ try {
         if (Test-Path $resourceSource) { Remove-Item -LiteralPath $resourceSource }
     }
     Copy-Item -LiteralPath LICENSE,README.md -Destination $target -Force
+    New-Item -ItemType Directory -Force "$target/docs" | Out-Null
+    Copy-Item -LiteralPath docs/dashboard.png,docs/explorador.png,docs/registro.png,docs/padroes.png -Destination "$target/docs" -Force
     $deps = go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}}|{{.Version}}|{{.Dir}}{{end}}{{end}}' ./cmd/loganalyzer
     if ($LASTEXITCODE) { throw 'Falha ao identificar dependências.' }
     foreach ($dep in ($deps | Where-Object { $_ } | Sort-Object -Unique)) {

@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"bufio"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -12,9 +13,10 @@ import (
 )
 
 type Store struct {
-	dir           string
-	data, index   *os.File
-	count, offset int64
+	dir                     string
+	data, index             *os.File
+	count, offset           int64
+	dataWriter, indexWriter *bufio.Writer
 }
 
 func New() (*Store, error) {
@@ -30,7 +32,13 @@ func New() (*Store, error) {
 	if err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
+	s.dataWriter = bufio.NewWriterSize(s.data, 256<<10)
+	s.indexWriter = bufio.NewWriterSize(s.index, 64<<10)
 	return s, nil
+}
+
+func (s *Store) Seal() error {
+	return errors.Join(s.dataWriter.Flush(), s.indexWriter.Flush())
 }
 
 func (s *Store) Add(r parser.Record) error {
@@ -41,10 +49,10 @@ func (s *Store) Add(r parser.Record) error {
 	var entry [12]byte
 	binary.LittleEndian.PutUint64(entry[:8], uint64(s.offset))
 	binary.LittleEndian.PutUint32(entry[8:], uint32(len(b)))
-	if _, err = s.data.Write(b); err != nil {
+	if _, err = s.dataWriter.Write(b); err != nil {
 		return err
 	}
-	if _, err = s.index.Write(entry[:]); err != nil {
+	if _, err = s.indexWriter.Write(entry[:]); err != nil {
 		return err
 	}
 	s.offset += int64(len(b))

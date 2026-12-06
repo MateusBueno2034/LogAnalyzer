@@ -36,7 +36,7 @@ type parsed struct {
 	record parser.Record
 }
 
-func read(r *bufio.Reader) (l line, err error) {
+func read(ctx context.Context, r *bufio.Reader) (l line, err error) {
 	var b []byte
 	for {
 		chunk, e := r.ReadSlice('\n')
@@ -45,6 +45,9 @@ func read(r *bufio.Reader) (l line, err error) {
 			b = append(b, chunk[:min(len(chunk), MaxLine+2-len(b))]...)
 		}
 		if e == bufio.ErrBufferFull {
+			if err := ctx.Err(); err != nil {
+				return line{}, err
+			}
 			continue
 		}
 		err = e
@@ -89,7 +92,7 @@ func Run(ctx context.Context, paths []string, format parser.Format, workers int,
 	workers = min(max(workers, 1), 8, max(runtime.GOMAXPROCS(0), 1))
 	last := time.Time{}
 	notify := func(force bool) {
-		if progress != nil && (force || time.Since(last) >= 100*time.Millisecond) {
+		if progress != nil && (force || result.Stats.Records == 1 || time.Since(last) >= 100*time.Millisecond) {
 			progress(Progress{result.Stats.Bytes, total, result.Stats.Records})
 			last = time.Now()
 		}
@@ -112,6 +115,9 @@ func Run(ctx context.Context, paths []string, format parser.Format, workers int,
 	if err = ctx.Err(); err != nil {
 		return nil, errors.Join(err, store.Close())
 	}
+	if err = store.Seal(); err != nil {
+		return nil, errors.Join(err, store.Close())
+	}
 	result.Stats.Elapsed = time.Since(start)
 	notify(true)
 	return result, nil
@@ -123,6 +129,27 @@ func process(ctx context.Context, path string, format parser.Format, workers int
 		return err
 	}
 	defer func() { err = errors.Join(err, file.Close()) }()
+	reader := bufio.NewReaderSize(file, 64<<10)
+	if workers == 1 {
+		for number := int64(1); ; number++ {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			l, err := read(ctx, reader)
+			if l.bytes > 0 {
+				l.number = number
+				if emitErr := emit(parseLine(l, path, format)); emitErr != nil {
+					return emitErr
+				}
+			}
+			if err == io.EOF {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+		}
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	jobs := make(chan line, workers)
@@ -131,7 +158,6 @@ func process(ctx context.Context, path string, format parser.Format, workers int
 	readErr := make(chan error, 1)
 	go func() {
 		defer close(jobs)
-		reader := bufio.NewReaderSize(file, 64<<10)
 		for number := int64(1); ; number++ {
 			select {
 			case window <- struct{}{}:
@@ -139,7 +165,7 @@ func process(ctx context.Context, path string, format parser.Format, workers int
 				readErr <- ctx.Err()
 				return
 			}
-			l, e := read(reader)
+			l, e := read(ctx, reader)
 			if l.bytes > 0 {
 				l.number = number
 				select {
@@ -162,13 +188,8 @@ func process(ctx context.Context, path string, format parser.Format, workers int
 	for range workers {
 		wg.Go(func() {
 			for l := range jobs {
-				r := parser.Parse(l.raw, format)
-				r.Source, r.Line = path, l.number
-				if l.problem != "" {
-					r.Problem = l.problem
-				}
 				select {
-				case output <- parsed{l, r}:
+				case output <- parseLine(l, path, format):
 				case <-ctx.Done():
 					return
 				}
@@ -198,4 +219,17 @@ func process(ctx context.Context, path string, format parser.Format, workers int
 		}
 	}
 	return errors.Join(err, <-readErr, ctx.Err())
+}
+
+func parseLine(l line, path string, format parser.Format) parsed {
+	raw := l.raw
+	if l.number == 1 {
+		raw = strings.TrimPrefix(raw, "\uFEFF")
+	}
+	r := parser.Parse(raw, format)
+	r.Raw, r.Source, r.Line = l.raw, path, l.number
+	if l.problem != "" {
+		r.Problem = l.problem
+	}
+	return parsed{l, r}
 }

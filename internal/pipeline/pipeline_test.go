@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MateusBueno2034/LogAnalyzer/internal/analyzer"
 	"github.com/MateusBueno2034/LogAnalyzer/internal/export"
@@ -65,6 +66,14 @@ func TestImportSearchExport(t *testing.T) {
 		if err := export.Summary(&out, s, "JSON", true); err != nil || !json.Valid(out.Bytes()) {
 			t.Fatal(out.String(), err)
 		}
+		start, _ := time.Parse(time.RFC3339, "2026-12-06T12:00:30Z")
+		count := 0
+		if err := search.Walk(t.Context(), result.Store, search.Filter{From: start}, 0, func(_ int64, _ parser.Record) (bool, error) {
+			count++
+			return true, nil
+		}); err != nil || count != 1 {
+			t.Fatal(count, err)
+		}
 	}
 }
 
@@ -76,9 +85,18 @@ func TestCancelAndCleanup(t *testing.T) {
 	before, _ := filepath.Glob(filepath.Join(os.TempDir(), "loganalyzer-*"))
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	result, err := Run(ctx, []string{path}, parser.Auto, 8, func(p Progress) { cancel() })
+	var records int64
+	result, err := Run(ctx, []string{path}, parser.Auto, 8, func(p Progress) {
+		records = p.Records
+		if records > 0 {
+			cancel()
+		}
+	})
 	if result != nil || !errors.Is(err, context.Canceled) {
 		t.Fatal(result, err)
+	}
+	if records != 1 {
+		t.Fatalf("cancelamento após %d registros", records)
 	}
 	after, _ := filepath.Glob(filepath.Join(os.TempDir(), "loganalyzer-*"))
 	if !reflect.DeepEqual(before, after) {

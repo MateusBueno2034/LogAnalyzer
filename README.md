@@ -99,7 +99,7 @@ No microbenchmark nativo de parsing, a mediana de três execuções foi de 2.688
 ## Segurança, privacidade e limites
 
 - A entrada é aberta somente para leitura e o conteúdo é tratado como dados. O aplicativo não executa comandos, envia telemetria, nem transmite arquivos.
-- O armazenamento temporário usa o diretório temporário do usuário e não aplica criptografia própria. Um encerramento forçado pode deixar arquivos para remoção manual. A busca usa disco e pode demorar em conjuntos grandes.
+- O armazenamento temporário usa o diretório temporário do usuário. No Windows, os arquivos têm permissões explícitas para a conta atual e o sistema. O Windows remove os arquivos de dados e de índice ao fechar seus identificadores, inclusive quando o processo é encerrado à força. Nesse caso, o diretório vazio pode permanecer. A aplicação não varre o diretório temporário na inicialização. Resíduos de builds anteriores exigem identificação e remoção manual. O armazenamento não aplica criptografia própria nem apagamento forense. A busca usa disco e pode demorar em conjuntos grandes.
 - A entrada deve ser UTF-8. Bytes inválidos são sinalizados e representados em hexadecimal. Linhas acima de 1 MiB mantêm uma prévia sinalizada e uma referência ao arquivo e à linha originais.
 - A proteção de CSV insere um apóstrofo antes de campos que possam ser interpretados como fórmulas. A ocultação opcional cobre caminhos de origem, e-mails, IPv4 e alguns formatos de credenciais. Revise os arquivos exportados antes de compartilhá-los.
 - As análises e a seleção de arquivos pertencem à sessão atual. A preferência de tema é armazenada localmente pelo Fyne.

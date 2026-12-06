@@ -25,9 +25,9 @@ func New() (*Store, error) {
 		return nil, err
 	}
 	s := &Store{dir: dir}
-	s.data, err = os.Create(filepath.Join(dir, "records"))
+	s.data, err = createTemporary(filepath.Join(dir, "records"))
 	if err == nil {
-		s.index, err = os.Create(filepath.Join(dir, "offsets"))
+		s.index, err = createTemporary(filepath.Join(dir, "offsets"))
 	}
 	if err != nil {
 		return nil, errors.Join(err, s.Close())
@@ -86,5 +86,5 @@ func (s *Store) Close() error {
 	if s.index != nil {
 		err = errors.Join(err, s.index.Close())
 	}
-	return errors.Join(err, os.RemoveAll(s.dir))
+	return errors.Join(err, os.Remove(s.dir))
 }

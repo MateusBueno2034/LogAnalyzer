@@ -2,7 +2,10 @@ module github.com/MateusBueno2034/LogAnalyzer
 
 go 1.27.4
 
-require fyne.io/fyne/v2 v2.8.4
+require (
+	fyne.io/fyne/v2 v2.8.4
+	golang.org/x/sys v0.50.0
+)
 
 require (
 	fyne.io/systray v1.12.3-0.20260810170012-af4e8e793ec4 // indirect
@@ -36,7 +39,6 @@ require (
 	github.com/yuin/goldmark v1.8.2 // indirect
 	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )

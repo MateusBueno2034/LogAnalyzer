@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -61,6 +62,11 @@ type session struct {
 func New(a fyne.App, paths []string) fyne.Window {
 	s := &session{win: a.NewWindow("LogAnalyzer 0.1.0"), paths: append([]string(nil), paths...), workers: min(4, runtime.GOMAXPROCS(0))}
 	s.win.Resize(fyne.NewSize(1100, 780))
+	s.win.SetOnClosed(func() {
+		if s.result != nil {
+			_ = s.result.Store.Close()
+		}
+	})
 	s.win.SetCloseIntercept(func() {
 		s.closing = true
 		if s.stop != nil {
@@ -116,9 +122,6 @@ func New(a fyne.App, paths []string) fyne.Window {
 }
 
 func (s *session) close() {
-	if s.result != nil {
-		_ = s.result.Store.Close()
-	}
 	s.win.SetCloseIntercept(nil)
 	s.win.Close()
 }
@@ -154,6 +157,7 @@ func (s *session) finish(label string, err error) bool {
 	for _, b := range s.busyButtons {
 		b.Enable()
 	}
+	s.updateNavigation()
 	s.cancel.Disable()
 	if errors.Is(err, context.Canceled) {
 		s.status.SetText("Operação cancelada.")
@@ -293,11 +297,13 @@ func (s *session) explorer() fyne.CanvasObject {
 		l := widget.NewLabel("")
 		l.Truncation = fyne.TextTruncateEllipsis
 		dot := canvas.NewCircle(color.Transparent)
-		return container.NewBorder(nil, nil, container.NewGridWrap(fyne.NewSize(12, 12), dot), nil, l)
+		marker := container.NewGridWrap(fyne.NewSize(12, 12), dot)
+		return container.NewBorder(nil, nil, container.NewCenter(marker), nil, l)
 	}, func(i widget.ListItemID, o fyne.CanvasObject) {
 		row := o.(*fyne.Container)
 		row.Objects[0].(*widget.Label).SetText(s.items[i].label)
-		dot := row.Objects[1].(*fyne.Container).Objects[0].(*canvas.Circle)
+		marker := row.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container)
+		dot := marker.Objects[0].(*canvas.Circle)
 		dot.FillColor = severityColor(s.items[i].level)
 		dot.Refresh()
 	})
@@ -308,7 +314,21 @@ func (s *session) explorer() fyne.CanvasObject {
 		}
 	}
 	filters := container.NewVBox(container.NewBorder(nil, nil, nil, find, s.query), container.NewGridWithColumns(2, s.level, s.source), container.NewGridWithColumns(2, s.from, s.until), container.NewHBox(s.regex, s.reverse))
+	s.updateNavigation()
 	return container.NewBorder(filters, container.NewHBox(s.previous, s.forward, s.page), nil, nil, s.rows)
+}
+
+func (s *session) updateNavigation() {
+	if len(s.positions) <= 1 {
+		s.previous.Disable()
+	} else {
+		s.previous.Enable()
+	}
+	if s.next < 0 {
+		s.forward.Disable()
+	} else {
+		s.forward.Enable()
+	}
 }
 
 func date(text string) (time.Time, error) {
@@ -392,6 +412,7 @@ func (s *session) loadPage(start int64, positions []int64, filter search.Filter)
 			}
 			s.items, s.positions, s.next = rows, positions, next
 			s.filter = filter
+			s.updateNavigation()
 			s.page.SetText(fmt.Sprintf("Página %d · %d registro(s)", len(positions), len(rows)))
 			s.rows.Refresh()
 			s.rows.ScrollToTop()
@@ -400,12 +421,30 @@ func (s *session) loadPage(start int64, positions []int64, filter search.Filter)
 }
 
 func (s *session) detail(index int64) {
-	r, err := s.result.Store.At(index)
-	if err != nil {
-		dialog.ShowError(err, s.win)
-		return
+	ctx := s.begin("Abrindo registro…")
+	store := s.result.Store
+	go func() {
+		r, err := store.At(index)
+		fyne.Do(func() {
+			if s.finish("Registro aberto.", errors.Join(err, ctx.Err())) {
+				s.showRecord(r)
+			}
+		})
+	}()
+}
+
+func (s *session) showRecord(r parser.Record) {
+	const chunk = 8 << 10
+	bounds := []int{0}
+	for i := chunk; i < len(r.Raw); i += chunk {
+		at := i
+		for !utf8.RuneStart(r.Raw[at]) {
+			at--
+		}
+		bounds = append(bounds, at)
 	}
-	text := widget.NewLabel(r.Raw)
+	bounds = append(bounds, len(r.Raw))
+	text := widget.NewLabel("")
 	text.Wrapping = fyne.TextWrapBreak
 	text.Selectable = true
 	timestamp := "Sem timestamp válido"
@@ -414,7 +453,35 @@ func (s *session) detail(index int64) {
 	}
 	meta := widget.NewLabel(fmt.Sprintf("%s · linha %d · %s · %s\n%s", filepath.Base(r.Source), r.Line, r.Level, timestamp, r.Problem))
 	copyButton := widget.NewButton("Copiar registro", func() { s.win.Clipboard().SetContent(r.Raw); s.status.SetText("Registro copiado.") })
-	d := dialog.NewCustom("Registro original", "Fechar", container.NewBorder(meta, copyButton, nil, nil, container.NewVScroll(text)), s.win)
+	scroll := container.NewVScroll(text)
+	footer := container.NewHBox(copyButton)
+	if len(bounds) == 2 {
+		text.SetText(r.Raw)
+	} else {
+		part := 0
+		position := widget.NewLabel("")
+		var update func()
+		previous := widget.NewButton("Trecho anterior", func() { part--; update() })
+		next := widget.NewButton("Próximo trecho", func() { part++; update() })
+		update = func() {
+			text.SetText(r.Raw[bounds[part]:bounds[part+1]])
+			scroll.ScrollToTop()
+			position.SetText(fmt.Sprintf("Trecho %d de %d", part+1, len(bounds)-1))
+			previous.Enable()
+			next.Enable()
+			if part == 0 {
+				previous.Disable()
+			}
+			if part+2 == len(bounds) {
+				next.Disable()
+			}
+		}
+		update()
+		footer.Add(previous)
+		footer.Add(next)
+		footer.Add(position)
+	}
+	d := dialog.NewCustom("Registro original", "Fechar", container.NewBorder(meta, footer, nil, nil, scroll), s.win)
 	d.Resize(fyne.NewSize(820, 540))
 	d.Show()
 }
@@ -444,7 +511,8 @@ func (s *session) render() {
 		count := st.Levels[level]
 		bar.TextFormatter = func() string { return strconv.FormatInt(count, 10) }
 		bar.SetValue(float64(count))
-		dashboard = append(dashboard, container.NewBorder(nil, nil, widget.NewLabel(level), nil, bar))
+		label := container.NewGridWrap(fyne.NewSize(128, 36), widget.NewLabel(level))
+		dashboard = append(dashboard, container.NewBorder(nil, nil, label, nil, bar))
 	}
 	minutes := make([]time.Time, 0, len(st.Minutes))
 	var peak int64

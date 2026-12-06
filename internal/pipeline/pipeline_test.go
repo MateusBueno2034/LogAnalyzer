@@ -85,7 +85,13 @@ func TestCancelAndCleanup(t *testing.T) {
 	if err := os.WriteFile(path, []byte(strings.Repeat("timeout\n", 10000)), 0600); err != nil {
 		t.Fatal(err)
 	}
-	before, _ := filepath.Glob(filepath.Join(os.TempDir(), "loganalyzer-*"))
+	workspace := t.TempDir()
+	t.Setenv("TMP", workspace)
+	t.Setenv("TEMP", workspace)
+	t.Setenv("TMPDIR", workspace)
+	if os.TempDir() != workspace {
+		t.Fatalf("diretório temporário selecionado: %s", os.TempDir())
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	var records int64
@@ -101,8 +107,11 @@ func TestCancelAndCleanup(t *testing.T) {
 	if records < 1 || records >= 10000 {
 		t.Fatalf("cancelamento após %d registros", records)
 	}
-	after, _ := filepath.Glob(filepath.Join(os.TempDir(), "loganalyzer-*"))
-	if !reflect.DeepEqual(before, after) {
+	entries, err := os.ReadDir(workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
 		t.Fatal("armazenamento temporário não removido")
 	}
 }

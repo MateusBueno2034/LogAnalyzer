@@ -5,7 +5,6 @@ try {
     $env:GOOS = 'windows'
     $env:GOARCH = 'amd64'
     $env:CGO_ENABLED = '1'
-    $env:GOTELEMETRY = 'off'
     $version = '0.1.0'
     $target = "dist/LogAnalyzer-$version-windows-x64"
     $archive = "$target.zip"
